@@ -48,13 +48,13 @@ async def list_installed_applications() -> List[Dict[str, Any]]:
     Returns a list of applications including their name, identifier, and PID if running.
     """
     device = await _get_remote_device()
-    
+
     try:
         applications = await asyncio.to_thread(device.enumerate_applications)
 
         if not applications:
             return []
-        
+
         return [
             {
              "pid": app.pid if app.pid != 0 else None,
@@ -80,7 +80,7 @@ async def enumerate_processes() -> List[Dict[str, Any]]:
 
         if not processes:
             return []
-        
+
         return [
             {
                 "pid": proc.pid,
@@ -88,7 +88,7 @@ async def enumerate_processes() -> List[Dict[str, Any]]:
             }
             for proc in sorted(processes, key=lambda p: p.name.lower())
         ]
-        
+
     except Exception as e:
         raise RuntimeError(f"Failed to enumerate processes: {e}")
 
@@ -104,7 +104,7 @@ async def get_frontmost_application() -> Dict[str, Any]:
     device = await _get_remote_device()
 
     try:
-        app = await asyncio.to_thread(device.get_frontmost_application) 
+        app = await asyncio.to_thread(device.get_frontmost_application)
     except Exception as e:
         raise RuntimeError(f"Failed to get the frontmost application: {e}")
 
@@ -141,14 +141,14 @@ async def get_application_by_identifier(identifier: str) -> Dict[str, Any]:
 
         if not target:
             return {"found": False, "error": f"Application '{identifier}' not found."}
-        
+
         return {
             "pid": target.pid if target.pid != 0 else None,
             "name": target.name,
             "identifier": target.identifier,
             "found": True
         }
-        
+
     except frida.ProcessNotFoundError:
         return {"error": f"Application '{identifier}' not found."}
     except Exception as e:
@@ -169,7 +169,7 @@ async def start_application(
         raise ValueError(f"Program '{program}' not found.")
     except Exception as e:
         raise RuntimeError(f"Failed to spawn '{program}': {e}")
-    
+
 @mcp.tool()
 async def kill_process(pid: int) -> Dict[str, Any]:
     """Terminates a process."""
@@ -187,18 +187,18 @@ async def create_interactive_session(
     """Create an interactive session."""
     try:
         device = await _get_remote_device()
-        
+
         # Attach blocking call in thread
         session = await asyncio.to_thread(device.attach, process_id)
-        
+
         # Use simple ID generation
         import time
         session_id = f"session_{process_id}_{int(time.time())}"
-        
+
         _scripts[session_id] = session
         _script_messages[session_id] = []
         global_persistent_scripts[session_id] = []
-        
+
         return {
             "status": "success",
             "session_id": session_id,
@@ -206,7 +206,7 @@ async def create_interactive_session(
         }
     except Exception as e:
         raise RuntimeError(f"Failed to create session: {e}")
-    
+
 @mcp.tool()
 async def execute_in_session(
     session_id: str,
@@ -219,11 +219,11 @@ async def execute_in_session(
     """
     if session_id not in _scripts:
         raise ValueError(f"Session {session_id} not found.")
-    
+
     session = _scripts[session_id]
     if session.is_detached:
         raise frida.InvalidOperationError("Session is detached.")
-    
+
     wrapped_code = f"""
     import Java from 'frida-java-bridge';
     'use strict';
@@ -234,13 +234,13 @@ async def execute_in_session(
                 var result = (function() {{
                     {javascript_code}
                 }})();
-                send({{ 
-                    'type': 'agent:result', 
+                send({{
+                    'type': 'agent:result',
                     'status': 'success',
                     'result': result !== undefined ? String(result) : 'Script executed (no direct return value).',
                 }});
             }} catch (e) {{
-                send({{ 
+                send({{
                     'type': 'agent:result',
                     'status': 'error',
                     'error': {{ 'message': e.message, 'stack': e.stack }}
@@ -248,7 +248,7 @@ async def execute_in_session(
             }}
         }},
         onError: function(error) {{
-             send({{ 
+             send({{
                 'type': 'agent:result', // Send result on error too
                 'status': 'error',
                 'error': {{ 'message': "Java.perform error: " + error.message, 'stack': error.stack }}
@@ -273,15 +273,15 @@ async def execute_in_session(
             # Ensure import exists
             if "frida-java-bridge" not in uncompiled_code:
                 uncompiled_code = f"import Java from 'frida-java-bridge';\n{uncompiled_code}"
-            
+
             infile.write(uncompiled_code)
             infile.close()
-            
+
             command = [
-                'esbuild', infile_path, '--bundle', '--minify', 
+                'esbuild', infile_path, '--bundle', '--minify',
                 f'--outfile={outfile_path}'
             ]
-            
+
             process = await asyncio.create_subprocess_exec(
                 *command,
                 stdout=asyncio.subprocess.PIPE,
@@ -298,7 +298,7 @@ async def execute_in_session(
         finally:
             if os.path.exists(infile_path): os.remove(infile_path)
             if os.path.exists(outfile_path): os.remove(outfile_path)
-    
+
     if not compiled_code:
         raise RuntimeError("Compilation produced an empty script.")
 
@@ -314,11 +314,11 @@ async def execute_in_session(
             if not result_future.done():
                 result_future.set_exception(RuntimeError(message['description']))
             return
-        
+
         if msg_type == 'agent:ready':
             if not result_future.done():
                 loop.call_soon_threadsafe(result_future.set_result, payload)
-        
+
         else: # Handle other messages like console.log, send(), etc.
              if session_id in _script_messages:
                 _script_messages[session_id].append({{"type": message["type"], "payload": payload}})
@@ -330,7 +330,7 @@ async def execute_in_session(
             script.on("message", on_message)
             script.load()
             return script
-        
+
         script = await asyncio.to_thread(sync_load_script)
 
         if keep_alive:
@@ -354,7 +354,7 @@ async def execute_in_session(
             result_data["result"] = receipt.get("result")
         else:
             result_data["error_details"] = receipt.get("error")
-        
+
         return result_data
 
     except asyncio.TimeoutError:
@@ -379,13 +379,17 @@ async def get_session_messages(session_id: str) -> Dict[str, Any]:
     """Get queued messages."""
     if session_id not in _script_messages:
         raise ValueError("Session not found.")
-    
+
     msgs = list(_script_messages[session_id])
     _script_messages[session_id].clear()
     return {"messages": msgs}
 
 async def main():
-    await mcp.run_http_async(host="0.0.0.0",transport='streamable-http',port=6767)
+    import sys
+    if len(sys.argv) > 1 and sys.argv[1] == '--stdio':
+        await mcp.run()
+    else:
+        await mcp.run_http_async(host="0.0.0.0",transport='streamable-http',port=6767)
 
 if __name__ == "__main__":
     try:

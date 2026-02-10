@@ -1,0 +1,20 @@
+[project]
+name = "iflow-mcp_s4dp4nd4-frida-c2-mcp"
+version = "0.1.0"
+description = "A proof-of-concept, MCP server with streamable HTTP transport that exposes Frida's powerful dynamic instrumentation capabilities as a simple, remote server."
+requires-python = ">=3.11"
+dependencies = [
+    "fastmcp>=0.1.0",
+    "pydantic>=2.0.0",
+    "frida>=17.0.0",
+]
+
+[project.scripts]
+frida-c2-mcp = "cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["."]
